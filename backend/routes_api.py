@@ -72,6 +72,7 @@ async def api_box_cross(request: Request, box_code: str) -> dict[str, Any]:
         "notes": intake_svc.cross_check_notes(box_code),
         "snapshot": linkage.snapshot_box(box_code),
         "handoff": linkage.handoff_readiness(box_code),
+        "occupation": lane_svc.reconcile_occupations(box_code),
     }
 
 
@@ -113,6 +114,40 @@ async def api_linkage_evaluate(request: Request, data: dict[str, Any]) -> dict[s
         "formal_ok": linkage.can_issue_formal(box),
         "policy": policy_bundle(),
     }
+
+
+# ==== cs_f14 · 同箱双廊道占用：占用列表 / 影子对账 / 廊道详情 / 名册亮灯 ====
+@get("/api/occupations")
+async def api_occupations(request: Request) -> dict[str, Any]:
+    _user(request)
+    box = str(request.query_params.get("box") or "").strip() or None
+    lane = str(request.query_params.get("lane") or "").strip() or None
+    return {
+        "items": lane_svc.list_occupation_edges(box, lane),
+        "reconcile": lane_svc.reconcile_occupations(box),
+    }
+
+
+@get("/api/occupation-reconcile")
+async def api_occupation_reconcile(request: Request) -> dict[str, Any]:
+    _user(request)
+    box = str(request.query_params.get("box") or "").strip() or None
+    return lane_svc.reconcile_occupations(box)
+
+
+@get("/api/lane-edges/{lane_code:str}")
+async def api_lane_edges(request: Request, lane_code: str) -> dict[str, Any]:
+    _user(request)
+    detail = lane_svc.lane_edge_detail(lane_code)
+    if not detail["lane"]:
+        raise HTTPException(status_code=404, detail=f"廊道 {lane_code} 不存在")
+    return detail
+
+
+@get("/api/lane-lights")
+async def api_lane_lights(request: Request) -> dict[str, Any]:
+    _user(request)
+    return {"items": lane_svc.lane_occupancy_lights()}
 
 
 def _bind_crud(svc: Any, prefix: str, tag: str) -> list[Callable[..., Any]]:
@@ -178,6 +213,10 @@ API_HANDLERS: list[Any] = [
     api_policy,
     api_health,
     api_linkage_evaluate,
+    api_occupations,
+    api_occupation_reconcile,
+    api_lane_edges,
+    api_lane_lights,
     *_bind_crud(lane_svc, "/api/lanes", "lanes"),
     *_bind_crud(intake_svc, "/api/intake", "intake"),
     *_bind_crud(logger_svc, "/api/loggers", "loggers"),

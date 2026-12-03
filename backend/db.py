@@ -112,6 +112,38 @@ CREATE TABLE IF NOT EXISTS handoff_survey (
     updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS lane_occupation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    occ_key TEXT NOT NULL UNIQUE,
+    box_code TEXT NOT NULL UNIQUE,
+    lane_code TEXT NOT NULL,
+    lane_name TEXT,
+    status TEXT NOT NULL DEFAULT '占用中',
+    track TEXT NOT NULL DEFAULT '正式集合',
+    actor TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '收货口',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS occupation_shadow (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    fingerprint TEXT NOT NULL UNIQUE,
+    box_code TEXT NOT NULL,
+    lane_code TEXT NOT NULL,
+    lane_name TEXT,
+    official_lane_code TEXT,
+    stamp TEXT NOT NULL DEFAULT '双廊戳',
+    track TEXT NOT NULL DEFAULT '中转旁路',
+    result TEXT NOT NULL DEFAULT '拒占',
+    refuse_reason TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_occ_shadow_box ON occupation_shadow(box_code, lane_code);
+CREATE INDEX IF NOT EXISTS idx_lane_occ_box ON lane_occupation(box_code, status);
+
 CREATE TABLE IF NOT EXISTS audit_trail (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     entity TEXT NOT NULL,
@@ -132,6 +164,8 @@ BUSINESS_TABLES = (
     "release_cert",
     "route_seal",
     "handoff_survey",
+    "lane_occupation",
+    "occupation_shadow",
 )
 
 
@@ -205,9 +239,25 @@ def fetch_by_box(table: str, box_code: str, limit: int = 20) -> list[dict[str, A
 
 
 def health_snapshot() -> dict[str, Any]:
+    counts = {t: count_table(t) for t in BUSINESS_TABLES}
+    # 短名别名：页面/旧用例按主链八页短名读计数
+    counts.update(
+        {
+            "lanes": counts["lane_zone"],
+            "intake": counts["intake_lot"],
+            "loggers": counts["logger_bind"],
+            "excursions": counts["excursion"],
+            "holds": counts["hold_box"],
+            "releases": counts["release_cert"],
+            "seals": counts["route_seal"],
+            "surveys": counts["handoff_survey"],
+            "occupations": counts["lane_occupation"],
+            "occupation_shadows": counts["occupation_shadow"],
+        }
+    )
     return {
         "db_path": str(DB_PATH),
-        "counts": {t: count_table(t) for t in BUSINESS_TABLES},
+        "counts": counts,
         "audit": count_table("audit_trail"),
         "generated_at": now_iso(),
     }

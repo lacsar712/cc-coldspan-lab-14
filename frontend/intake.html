@@ -5,6 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>冷链跨段 · 到件收货</title>
   <link rel="stylesheet" href="/static/css/coldspan.css" />
+  <style>
+    .occ-filter { display: flex; gap: .5rem; align-items: center; margin: .4rem 0 .8rem; flex-wrap: wrap; }
+    .occ-filter input { flex: 1; min-width: 180px; padding: .4rem .6rem; }
+    .occ-detail-title { margin: .9rem 0 .3rem; font-size: .95rem; }
+    .occ-cell-reason { max-width: 320px; white-space: normal; color: #8a4b12; font-size: .82rem; line-height: 1.45; }
+    .st-dual { background: #7a2e0e; color: #ffe9d6; }
+    .occ-row-btn { margin-left: .4rem; }
+    .occ-detail-pre { white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+  </style>
 </head>
 <body class="app-shell drawer-right">
   <div class="main-col">
@@ -20,6 +29,23 @@
         <button type="button" id="btn-refresh">刷新</button>
       </div>
       <div id="data-table" class="table-host"></div>
+    </section>
+    <section class="panel" id="occ-panel">
+      <div class="panel-head">
+        <h2>廊道占用册 · 同箱单廊与双廊影子对账</h2>
+        <button type="button" id="btn-occ-refresh">刷新占用册</button>
+      </div>
+      <p class="chain-note">
+        工程形态：单廊占用键钉进冷链快照正式集合，同箱只展示被选的一条廊；
+        第二廊道占不上时，其影子（双廊戳＋拒因＋旁路指纹）记入中转旁路账册，
+        占用列表补上被漏的那一行，对账不再漏行。
+      </p>
+      <div class="occ-filter">
+        <label>按箱号过滤 <input id="occ-box-filter" type="text" placeholder="例如 延苗柜04" /></label>
+      </div>
+      <div id="occ-table" class="table-host"></div>
+      <h3 class="occ-detail-title">廊道详情 / 占用拒因</h3>
+      <pre id="occ-detail" class="summary-box occ-detail-pre">点击占用行的「廊道详情」，在此读取该廊道的占用边与拒因…</pre>
     </section>
     <section class="panel">
       <h2>业务写入</h2>

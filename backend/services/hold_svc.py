@@ -2,6 +2,8 @@
 """冷链跨段 · 扣留匣服务。"""
 from __future__ import annotations
 
+import threading
+from contextlib import contextmanager
 from typing import Any
 
 from db import audit, connect, now_iso
@@ -9,6 +11,41 @@ from db import audit, connect, now_iso
 
 def _row(r: Any) -> dict[str, Any]:
     return dict(r)
+
+
+# ==== cs_f14 · 占用锁（同箱双廊争用串行化）====
+# 扣留匣持有「箱」的锁定语义：同一箱的占廊写口必须经此锁进入临界区，
+# 配合 lane_occupation.box_code 的 UNIQUE 键，保证两席并发也只成一占。
+_OCC_BOX_LOCKS: dict[str, threading.Lock] = {}
+_OCC_LOCKS_GUARD = threading.Lock()
+_OCC_GLOBAL_LOCK = threading.Lock()
+
+
+def occupation_lock(box_code: str | None = None) -> threading.Lock:
+    """返回某箱专用的占用锁；box_code 为空时返回全局占用锁。
+
+    同一箱号在进程内永远拿到同一把 Lock，不同箱互不阻塞。
+    """
+    key = str(box_code or "").strip()
+    if not key:
+        return _OCC_GLOBAL_LOCK
+    with _OCC_LOCKS_GUARD:
+        lock = _OCC_BOX_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _OCC_BOX_LOCKS[key] = lock
+        return lock
+
+
+@contextmanager
+def occupation_lock_ctx(box_code: str | None = None):
+    """占廊临界区上下文：进入加锁、退出释放（异常也释放）。"""
+    lock = occupation_lock(box_code)
+    lock.acquire()
+    try:
+        yield lock
+    finally:
+        lock.release()
 
 
 def list_items(limit: int = 200) -> list[dict[str, Any]]:

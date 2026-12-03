@@ -5,13 +5,67 @@ from __future__ import annotations
 from db import connect, ensure_db, now_iso
 
 
+def _seed_occupation_tracks(conn, ts: str, boxes, lane_names: dict[str, str]) -> None:
+    """cs_f14：为种子到件箱补正式占用轨（一箱一廊单键）与旁路指纹轨。"""
+    for box, lane in boxes:
+        lane_name = lane_names.get(lane, lane)
+        conn.execute(
+            "INSERT INTO lane_occupation"
+            "(occ_key, box_code, lane_code, lane_name, status, track, actor, source, "
+            "created_at, updated_at) VALUES (?,?,?,?, '占用中','正式集合','seed','seed',?,?)",
+            (f"OCC:{box}", box, lane, lane_name, ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO occupation_shadow"
+            "(fingerprint, box_code, lane_code, lane_name, official_lane_code, stamp, "
+            "track, result, refuse_reason, actor, created_at) "
+            "VALUES (?,?,?,?,?, '单廊戳','中转旁路','占上', ?, 'seed', ?)",
+            (
+                f"FP-SEED-{box}-{lane}", box, lane, lane_name, lane,
+                "种子数据：单廊占用键已钉入冷链快照正式集合", ts,
+            ),
+        )
+
+
+def _backfill_occupation_tracks(conn, ts: str) -> None:
+    """旧库升级：为已有到件箱幂等补钉单廊占用键与指纹轨。"""
+    rows = conn.execute(
+        "SELECT DISTINCT i.box_code AS box_code, i.lane_code AS lane_code, "
+        "l.zone_name AS lane_name FROM intake_lot i "
+        "LEFT JOIN lane_zone l ON l.lane_code = i.lane_code "
+        "WHERE NOT EXISTS (SELECT 1 FROM lane_occupation o "
+        "WHERE o.box_code = i.box_code AND o.status = '占用中')"
+    ).fetchall()
+    for r in rows:
+        lane_name = r["lane_name"] or r["lane_code"]
+        conn.execute(
+            "INSERT INTO lane_occupation"
+            "(occ_key, box_code, lane_code, lane_name, status, track, actor, source, "
+            "created_at, updated_at) VALUES (?,?,?,?, '占用中','正式集合','seed','backfill',?,?)",
+            (f"OCC:{r['box_code']}", r["box_code"], r["lane_code"], lane_name, ts, ts),
+        )
+        conn.execute(
+            "INSERT INTO occupation_shadow"
+            "(fingerprint, box_code, lane_code, lane_name, official_lane_code, stamp, "
+            "track, result, refuse_reason, actor, created_at) "
+            "VALUES (?,?,?,?,?, '单廊戳','中转旁路','占上', ?, 'seed', ?)",
+            (
+                f"FP-BF-{r['box_code']}-{r['lane_code']}-{ts}", r["box_code"],
+                r["lane_code"], lane_name, r["lane_code"],
+                "旧库回填：单廊占用键已钉入冷链快照正式集合", ts,
+            ),
+        )
+
+
 def seed_data() -> None:
     ensure_db()
     with connect() as conn:
         n = conn.execute("SELECT COUNT(*) AS c FROM lane_zone").fetchone()["c"]
-        if n:
-            return
         ts = now_iso()
+        if n:
+            _backfill_occupation_tracks(conn, ts)
+            conn.commit()
+            return
         lanes = [
             ("L-A2", "A2冷冻廊", -20.0, "启用", "疫苗主廊"),
             ("L-B5", "B5冷藏廊", 2.0, "启用", "普通冷藏"),
@@ -75,4 +129,6 @@ def seed_data() -> None:
             "INSERT INTO handoff_survey(survey_no, box_code, kit_light, status, concluded_at, actor, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)",
             ("SV-02", "BOX-霜桥3", "未齐", "待贯验", None, "seed", ts, ts),
         )
+        lane_names = {code: name for code, name, _temp, _st, _note in lanes}
+        _seed_occupation_tracks(conn, ts, [(b[0], b[1]) for b in boxes], lane_names)
         conn.commit()

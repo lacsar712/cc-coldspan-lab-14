@@ -5,6 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>冷链跨段 · 廊道名册</title>
   <link rel="stylesheet" href="/static/css/coldspan.css" />
+  <style>
+    .lane-light-ok { background: #1d6f5c; color: #eafff8; }
+    .lane-light-idle { background: #5b6b70; color: #eef4f5; }
+    .st-dual { background: #7a2e0e; color: #ffe9d6; }
+    .lane-detail-pre { white-space: pre-wrap; word-break: break-all; max-height: 320px; overflow: auto; }
+    .occ-cell-reason { max-width: 360px; white-space: normal; color: #8a4b12; font-size: .82rem; line-height: 1.45; }
+  </style>
 </head>
 <body class="app-shell drawer-right">
   <div class="main-col">
@@ -20,6 +27,19 @@
         <button type="button" id="btn-refresh">刷新</button>
       </div>
       <div id="data-table" class="table-host"></div>
+    </section>
+    <section class="panel" id="lane-light-panel">
+      <div class="panel-head">
+        <h2>廊道占用边 · 名册亮灯与双廊戳</h2>
+        <button type="button" id="btn-lane-light-refresh">刷新亮灯</button>
+      </div>
+      <p class="chain-note">
+        亮灯读占用边两轨联查：正式占用箱表示该廊被选入正式集合；
+        出现「双廊戳」表示有箱子试图同占第二条廊被拒，点击行可打开廊道详情读拒因。
+      </p>
+      <div id="lane-lights" class="table-host"></div>
+      <h3 class="occ-detail-title" style="margin:.9rem 0 .3rem;font-size:.95rem;">廊道详情 / 占用边拒因</h3>
+      <pre id="lane-edge-detail" class="summary-box lane-detail-pre">点击廊道行的「廊道详情」，在此查看占用边与第二廊道拒因…</pre>
     </section>
     <section class="panel">
       <h2>业务写入</h2>
